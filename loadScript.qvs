@@ -23,6 +23,8 @@ SET LongMonthNames='January;February;March;April;May;June;July;August;September;
 SET DayNames='Mon;Tue;Wed;Thu;Fri;Sat;Sun';
 SET LongDayNames='Monday;Tuesday;Wednesday;Thursday;Friday;Saturday;Sunday';
 SET NumericalAbbreviation='3:k;6:M;9:G;12:T;15:P;18:E;21:Z;24:Y;-3:m;-6:μ;-9:n;-12:p;-15:f;-18:a;-21:z;-24:y';
+
+
 ///$tab 010.Configuration
 Trace;
 Trace ---> 010.Configuration <---;
@@ -276,6 +278,45 @@ End Sub
 
 
 Sub Src2Qvd.GCalendar.CalendarList (pConn, pQvdFileDir, pStgLdts)
+
+	/*
+	
+	-------------------------------------------------------------------------------------------------------
+	    SUBROUTINE: Src2Qvd.GCalendar.CalendarList
+	-------------------------------------------------------------------------------------------------------
+    
+	    PURPOSE:
+	        Extracts the list of Google Calendar objects (calendars metadata) via the given REST 
+	        connection, enriches it with staging metadata, and stores it as a QVD file.
+	
+	    DESCRIPTION:
+	        1. Connects to the specified Qlik REST connection (pConn) targeting Google Calendar API.
+	        2. Executes the SQL SELECT statement on the CalendarList endpoint.
+	        3. Adds staging metadata fields:
+	             - StgLdts          → Load timestamp for traceability
+	             - StgRsrc.AppName  → Qlik app name
+	             - StgRsrc.AppId    → Qlik app ID
+	        4. Stores the resulting dataset as <pQvdFileDir>/GCalendar.CalendarList.qvd
+	           using the helper subroutine StoreNDrop.
+	
+	    PARAMETERS:
+	        pConn           Name of the Qlik REST connection to Google Calendar API.
+	        pQvdFileDir     Target directory path where the QVD will be stored.
+	        pStgLdts        Load timestamp (usually generated upstream for consistent ETL traceability).
+	
+	    DEPENDENCIES:
+	        - Requires the subroutine StoreNDrop() to store and drop the table after extraction.
+	        - Expects the REST connection to expose a "CalendarList" table.
+	
+	    OUTPUT:
+	        - QVD file named "GCalendar.CalendarList.qvd" in the specified directory.
+	
+	    USAGE EXAMPLE:
+	        Call Src2Qvd.GCalendar.CalendarList ('gcal_conn', 'lib://QVD_Stage', '$(vLoadTimestamp)')
+            
+	-------------------------------------------------------------------------------------------------------
+	
+	*/
 	
 	LIB CONNECT TO '$(pConn)';
 	
@@ -324,8 +365,97 @@ End Sub
 
 Sub Src2Qvd.GCalendar.Events (pConn, pQvdFileDir, pStgLdts)
 
+	/*
+	
+	-------------------------------------------------------------------------------------------------------
+	    SUBROUTINE: Src2Qvd.GCalendar.Events
+	-------------------------------------------------------------------------------------------------------
+	
+	    PURPOSE:
+	        Iterates through all Google Calendars exposed by the REST connection, extracts Events per
+	        calendar, consolidates them, and stores the final dataset as a QVD.
+	
+	    DESCRIPTION:
+	        1) Opens the REST connection (pConn).
+	        2) Loads calendar identifiers (GCalendarIDs) from the CalendarList endpoint.
+	        3) Loops over each calendar id and calls Src2Qvd.GCalendar.Events._OneCal to fetch events
+	           and store a per-calendar QVD.
+	        4) Appends all per-calendar QVDs into a single logical table GCalendar.Events.
+	        5) Calls StoreNDrop to persist GCalendar.Events into <pQvdFileDir>/GCalendar.Events.qvd.
+	        6) Cleans temporary variables and the GCalendarIDs table.
+	        Notes: Uses Trace for progress logging; Unqualify * for flat field space.
+	
+	    PARAMETERS:
+	        pConn           Name of the Qlik REST connection to Google Calendar API.
+	        pQvdFileDir     Target directory where QVDs are stored.
+	        pStgLdts        Load timestamp string for ETL lineage (e.g., $(vLoadTimestamp)).
+	
+	    DEPENDENCIES:
+	        - StoreNDrop() subroutine to persist and drop tables.
+	        - A REST connection exposing:
+	            * CalendarList (with field: id)
+	            * Events endpoint (queried by the sub-subroutine).
+	
+	    OUTPUT:
+	        - Consolidated QVD: "GCalendar.Events.qvd" in <pQvdFileDir>.
+	
+	    USAGE EXAMPLE:
+	        Call Src2Qvd.GCalendar.Events('gcal_conn', 'lib://QVD_Stage', '$(vLoadTimestamp)')
+	
+	-------------------------------------------------------------------------------------------------------
+	
+	*/
+
+
     Sub Src2Qvd.GCalendar.Events._OneCal (pCalendarID, pQvdFileDir, pStgLdts)
 
+		/*
+		
+		-------------------------------------------------------------------------------------------------------
+		    SUB-SUBROUTINE: Src2Qvd.GCalendar.Events._OneCal
+		-------------------------------------------------------------------------------------------------------
+        
+		    PURPOSE:
+		        Fetches Events for a single Google Calendar (pCalendarID), enriches with staging metadata,
+		        and stores a per-calendar QVD.
+		
+		    DESCRIPTION:
+		        1) Sets a scoped table name: GCalendar.Events.<calendarId>.
+		        2) SELECTs from the Events endpoint WITH PROPERTIES(calendarId='$(pCalendarID)').
+		        3) Adds staging/lineage fields:
+		             - calendarId           (source id)
+		             - StgLdts              (load timestamp)
+		             - StgRsrc.AppName      (DocumentTitle())
+		             - StgRsrc.AppId        (DocumentName())
+		        4) Calls StoreNDrop to save the per-calendar table as
+		           <pQvdFileDir>/GCalendar.Events.<calendarId>.qvd.
+		        Notes: Uses Trace for visibility; Unqualify * applied.
+		
+		    PARAMETERS:
+		        pCalendarID     Calendar identifier used to filter the Events endpoint.
+		        pQvdFileDir     Target directory for the per-calendar QVD.
+		        pStgLdts        Load timestamp string for ETL lineage.
+		
+		    FIELDS (selected subset):
+		        id, status, htmlLink, updated, summary, description, location,
+		        creator_*, organizer_*, start_date, end_date, start_dateTime, end_dateTime,
+		        recurrence, attendee_emails, etag, iCalUID, sequence, privateCopy,
+		        guestsCanSeeOtherGuests, guestsCanInviteOthers, guestsCanModify, visibility, transparency.
+		
+		    DEPENDENCIES:
+		        - StoreNDrop() subroutine.
+		        - Events endpoint accepting calendarId via WITH PROPERTIES.
+		
+		    OUTPUT:
+		        - Per-calendar QVD: "GCalendar.Events.<calendarId>.qvd" in <pQvdFileDir>.
+		
+		    USAGE EXAMPLE:
+		        Call Src2Qvd.GCalendar.Events._OneCal('primary', 'lib://QVD_Stage', '$(vLoadTimestamp)')
+		
+		-------------------------------------------------------------------------------------------------------
+		
+		*/
+		
         Trace $(pCalendarID);
 
         Let _TableName	= 'GCalendar.Events.$(pCalendarID)';
