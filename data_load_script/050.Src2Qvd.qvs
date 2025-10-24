@@ -1,0 +1,8 @@
+///$tab 050.Src2Qvd
+Trace;
+Trace ---> 050.Src2Qvd <---;
+Trace;
+ 
+
+Call Src2Qvd.GCalendar.CalendarList		(v.FQConn.GCalendar, v.QvdDir.GCalendar, v.StgLdts)
+Call Src2Qvd.GCalendar.Events			(v.FQConn.GCalendar, v.QvdDir.GCalendar, v.StgLdts)

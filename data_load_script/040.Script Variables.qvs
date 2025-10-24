@@ -1,0 +1,11 @@
+///$tab 040.Script Variables
+Trace;
+Trace ---> 040.Script Variables <---;
+Trace;
+
+
+Call GetSysAttributes
+
+Let v.StgLdts 				= Now();
+Let v.FQConn.GCalendar		= '$(__SYS__SpaceName):$(v.Conn.GCalendar)';
+Let v.QvdDir.GCalendar		= '$(__SYS__AppDataDir)';

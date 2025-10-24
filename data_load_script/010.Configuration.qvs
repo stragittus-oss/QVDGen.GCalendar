@@ -1,0 +1,7 @@
+///$tab 010.Configuration
+Trace;
+Trace ---> 010.Configuration <---;
+Trace;
+
+
+Let v.Conn.GCalendar = 'MyGoogleCalendarDataConnection';

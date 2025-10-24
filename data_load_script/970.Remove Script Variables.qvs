@@ -1,0 +1,12 @@
+///$tab 970.Remove Script Variables
+Trace;
+Trace ---> 970.Remove Script Variables <---;
+Trace;
+
+
+Call RemoveSysAttributes
+
+LET v.StgLdts 				= Null();
+LET v.Conn.GCalendar		= Null();
+LET v.FQConn.GCalendar		= Null();
+LET v.QvdDir.GCalendar		= Null();
